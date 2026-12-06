@@ -140,6 +140,10 @@ def build_and_store_indices():
     })
 
     # Αποθήκευση κάθε όρου (term) με το df και τα postings του
+    #df = document frequency - σε ποσα docs εμφανίστηκε
+    #tf = term frequency - πόσες φορές εμφανίστηκε ο ορος σε ενα doc
+
+
     for term, postings in inverted_index.items():
         index_actions.append({
             "_index": "custom_inverted_index",
