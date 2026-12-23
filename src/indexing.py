@@ -1,19 +1,16 @@
 import os
 import re
 import urllib3
-from collections import defaultdict, Counter
+from collections import defaultdict
 from elasticsearch import Elasticsearch, helpers
-import nltk
-from nltk.corpus import stopwords
-from nltk.stem import PorterStemmer
+
+if __package__:
+    from .utility_functions import count_terms, preprocess
+else:
+    from utility_functions import count_terms, preprocess
 
 # Απενεργοποίηση προειδοποιήσεων SSL
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-# Κατέβασμα stopwords (τρέχει μία φορά)
-nltk.download('stopwords', quiet=True)
-STOP_WORDS = set(stopwords.words('english'))
-STEMMER = PorterStemmer()
 
 # 1. Σύνδεση στην τοπική Elasticsearch
 es = Elasticsearch(
@@ -22,15 +19,8 @@ es = Elasticsearch(
     verify_certs=False
 )
 
-def preprocess_text(text):
-    """Καθαρισμός κειμένου: πεζά, αφαίρεση σημείων στίξης, stopwords και stemming."""
-    text = text.lower()
-    tokens = re.findall(r'\b[a-z]+\b', text)
-    cleaned_tokens = [
-        STEMMER.stem(token) for token in tokens if token not in STOP_WORDS
-    ]
-    return cleaned_tokens
 
+#Για να διαβάζει σωστά τα δεδομένα
 def parse_cf_documents(data_dir):
     """Διαβάζει τα αρχεία cf74-cf79 και εξάγει τα 1239 κείμενα."""
     documents = []
@@ -71,6 +61,7 @@ def parse_cf_documents(data_dir):
                 
     return documents
 
+#Δημιουργία του Inverted index και αποθήκευση του στην elastic
 def build_and_store_indices():
     if not es.ping():
         print("Αποτυχία σύνδεσης στην Elasticsearch.")
@@ -103,17 +94,15 @@ def build_and_store_indices():
     # 3. Κατασκευή Custom Inverted Index στη μνήμη
     print("3. Κατασκευή Custom Inverted Index (για BM25 & VSM)...")
     inverted_index = defaultdict(list)
-    doc_lengths = {}
     total_length = 0
 
     for doc in docs:
         doc_id = doc["doc_id"]
-        tokens = preprocess_text(doc["text"])
+        tokens = preprocess(doc["text"])
         doc_len = len(tokens)
-        doc_lengths[doc_id] = doc_len
         total_length += doc_len
         
-        term_counts = Counter(tokens)
+        term_counts = count_terms(tokens)
         for term, tf in term_counts.items():
             inverted_index[term].append({
                 "doc_id": doc_id,
