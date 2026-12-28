@@ -45,3 +45,33 @@ class GowModel:
         sims = cosine_similarity(q_vec, self.matrix)[0]  # χρήση ομοιότητας συνημιτόνου για όλα τα κείμενα
         order = np.argsort(-sims)[:k]  # τα k καλύτερα
         return [(self.doc_ids[i], float(sims[i])) for i in order if sims[i] > 0]  # επιστρέφει μόνο όσα έχουν θετική ομοιότητα συνημιτόνου
+
+
+EMBEDDING_MODEL = "sentence-transformers/msmarco-MiniLM-L6-v3"
+
+
+class EmbeddingModel:
+    name = "Embeddings (MiniLM-L6)"
+
+    def __init__(self, docs, model_name=EMBEDDING_MODEL):
+        from sentence_transformers import SentenceTransformer
+        self.doc_ids = [d["doc_id"] for d in docs]
+        self.model = SentenceTransformer(model_name)
+        cache = os.path.join("embeddings_" + model_name.split("/")[-1] + ".npz")
+        if os.path.exists(cache):
+            data = np.load(cache)
+            if list(data["ids"]) == self.doc_ids:
+                self.doc_emb = data["emb"]
+                return
+        texts = [doc_text(d) for d in docs]
+        self.doc_emb = self.model.encode(texts, batch_size=32, show_progress_bar=True, normalize_embeddings=True)  # μετατροπή όλων των εγγράφων σε κανονικοποιημένα διανύσματα
+        np.savez(cache, ids=np.array(self.doc_ids), emb=self.doc_emb)  # αποθήκευση στη cache
+
+    def encode_query(self, query):  # μετατροπή ερωτήματος σε διάνυσμα
+        return self.model.encode([query], normalize_embeddings=True)[0]
+
+    def search(self, query, k=100):  # επιστροφή των k καλύτερων κειμένων
+        q_vec = self.encode_query(query)  # διάνυσμα ερωτήματος
+        sims = self.doc_emb @ q_vec  # εσωτερικό γινόμενο κανονικοποιημένων διανυσμάτων, δηλαδή ομοιότητα συνημιτόνου
+        order = np.argsort(-sims)[:k]  # δείκτες των k εγγράφων με τη μεγαλύτερη ομοιότητα
+        return [(self.doc_ids[i], float(sims[i])) for i in order]  # επιστροφή (doc_id, ομοιότητα)
