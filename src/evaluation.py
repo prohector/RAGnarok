@@ -1,8 +1,18 @@
 import os
 import re
+import sys
 
-from ir_models import bm25, VSM
-from ir_models_lib import bm25_lib, vsm_lib
+try:
+    from src.ir_models import bm25, VSM
+    from src.ir_models_lib import bm25_lib, vsm_lib
+    from src.advanced_models import GowModel, EmbeddingModel, load_docs
+except ModuleNotFoundError:
+    PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    if PROJECT_ROOT not in sys.path:
+        sys.path.insert(0, PROJECT_ROOT)
+    from src.ir_models import bm25, VSM
+    from src.ir_models_lib import bm25_lib, vsm_lib
+    from src.advanced_models import GowModel, EmbeddingModel, load_docs
 
 DEFAULT_QUERY_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -113,11 +123,17 @@ def main(k=10):
     queries = parse_cf_queries()
     print(f"Φορτώθηκαν {len(queries)} ερωτήματα από το cfquery (k={k}).\n")
 
+    docs = load_docs()
+    gow_model = GowModel(docs)
+    emb_model = EmbeddingModel(docs)
+
     models = [
-        ("Custom BM25", bm25),
-        ("Custom VSM", VSM),
-        ("Library BM25 (rank_bm25)", bm25_lib),
-        ("Library VSM (scikit-learn)", vsm_lib),
+        ("Custom BM25", lambda q: bm25(q)[:k]),
+        ("Custom VSM", lambda q: VSM(q)[:k]),
+        ("Library BM25 (rank_bm25)", lambda q: bm25_lib(q)[:k]),
+        ("Library VSM (scikit-learn)", lambda q: vsm_lib(q)[:k]),
+        (GowModel.name, lambda q: gow_model.search(q, k=k)),
+        (EmbeddingModel.name, lambda q: emb_model.search(q, k=k))
     ]
 
     print(f"{'Model':<28} {'P@' + str(k):>8} {'MAP@' + str(k):>10}")
