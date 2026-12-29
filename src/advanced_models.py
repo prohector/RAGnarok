@@ -25,13 +25,13 @@ class GowModel:
 
     def __init__(self, docs, window_size=4):
         self.doc_ids = [d["doc_id"] for d in docs]
-        token_lists = [preprocess(doc_text(d)) for d in docs]
+        doc_texts = [" ".join(preprocess(doc_text(d))) for d in docs]
         self.vectorizer = None
         self.matrix = None
         if GOWPY_AVAILABLE:
             try:
                 self.vectorizer = TwidfVectorizer(directed=False, window_size=window_size)  # TW-IDF του gowpy
-                self.matrix = self.vectorizer.fit_transform(token_lists)  # διανύσματα όλων των κειμένων
+                self.matrix = self.vectorizer.fit_transform(doc_texts)  # διανύσματα όλων των κειμένων
                 print("GoW: χρησιμοποιείται η βιβλιοθήκη gowpy.")
             except Exception as e:
                 print("GoW: σφάλμα κατά την αρχικοποίηση του gowpy:", e)
@@ -43,7 +43,8 @@ class GowModel:
         if self.vectorizer is None or self.matrix is None:
             print("GoW: η αναζήτηση δεν μπορεί να εκτελεστεί γιατί δεν είναι διαθέσιμο το gowpy.")
             return []
-        q_vec = self.vectorizer.transform([preprocess(query)])  # διάνυσμα ερωτήματος
+        q_text = " ".join(preprocess(query))
+        q_vec = self.vectorizer.transform([q_text])  # διάνυσμα ερωτήματος
         sims = cosine_similarity(q_vec, self.matrix)[0]  # χρήση ομοιότητας συνημιτόνου για όλα τα κείμενα
         order = np.argsort(-sims)[:k]  # τα k καλύτερα
         return [(self.doc_ids[i], float(sims[i])) for i in order if sims[i] > 0]  # επιστρέφει μόνο όσα έχουν θετική ομοιότητα συνημιτόνου
